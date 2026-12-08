@@ -4,3 +4,10 @@ bin/
 .DS_Store
 team*/
 [0-9]*/
+results/
+pool/
+storage/
+*.log
+*.patch
+.~lock*
+operator-*/

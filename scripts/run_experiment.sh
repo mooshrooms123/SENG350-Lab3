@@ -42,7 +42,7 @@ fi
 rm -rf "$OUT" storage
 mkdir -p "$OUT"
 
-SSH="ssh -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+SSH="ssh -o StrictHostKeyChecking=no -o BatchMode=yes"
 
 # Runs a command on a computer. If the computer is this one (or "localhost"), runs it here without SSH.
 run_on() {
@@ -103,8 +103,8 @@ start_on "${DISPLAY_LIST[1]:-${DISPLAY_LIST[0]}}" station2 "java -jar display/bu
 sleep 4
 
 # ---- 3. start the buses, split evenly across the bus computers ----
-# every bus waits for the same start time (15 s from now) so they all begin together
-START_AT=$(( $(date +%s%3N) + 15000 ))
+# every bus waits until the broker says all N buses have registered, then they all begin together
+# (we don't use a shared clock time because the lab computers' clocks are minutes apart)
 HOSTS=${#BUS_LIST[@]}
 NEXT_ID=1
 LAUNCHED=0
@@ -126,9 +126,10 @@ for i in "${!BUS_LIST[@]}"; do
     # names use the position in the list ($i) so they are unique even if a computer is listed twice
     start_on "$host" "buses_$i" "java -jar bus/build/libs/bus.jar --busIds $first-$last --broker $BROKER_HOST \
         --interval $INTERVAL --count $COUNT --mix $MIX --source pool:$POOL --warmup $WARMUP \
-        --startAt $START_AT --results $OUT --doneFile $OUT/done_$i --quiet $EXTRA"
+        --waitForBuses $N --results $OUT --doneFile $OUT/done_$i --quiet $EXTRA" &
     LAUNCHED=$(( LAUNCHED + 1 ))
 done
+wait   # wait for all the bus computers to finish starting
 
 # ---- 4. wait for every bus program to finish ----
 # give up after (time the run should take x 3) + 3 minutes, in case something hangs
@@ -168,4 +169,4 @@ sleep 2
 find storage -type f 2> /dev/null | wc -l > "$OUT/storage_file_count.txt"
 
 # ---- 6. calculate the metrics ----
-python3 scripts/analyze.py "$OUT"
+run_on "$OCC_HOST" "cd $PROJECT && python3 scripts/analyze.py $OUT"

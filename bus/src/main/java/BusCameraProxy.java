@@ -94,6 +94,15 @@ public class BusCameraProxy {
         }
     }
 
+    // Asks the broker how many buses are registered right now (-1 if the broker doesn't answer)
+    public int activeBusCount() {
+        try {
+            return broker.getActiveBuses().length;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     // Runs every 2 seconds on a heartbeat thread
     private void sendHeartbeat() {
         if (!connected) {

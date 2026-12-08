@@ -30,7 +30,8 @@ import BusSystem.ServiceBrokerPrx;
 //   --source live            take real screenshots of this computer's screen (default)
 //   --source pool:<folder>   instead, cycle through jpgs that were captured earlier
 //   --scale 0.5              shrink live screenshots to this size (0.5 = half width and height)
-//   --startAt <epochMs>      wait until this exact time before sending (so all buses start together)
+//   --waitForBuses 50        wait until 50 buses have registered with the broker, then start (so all buses start together)
+//   --startAt <epochMs>      or: wait until this exact clock time before sending (only if the computers' clocks agree)
 //   --warmup 10              first N images of each bus are marked as warm up in the CSV
 //   --results results        folder for the CSV files
 //   --doneFile <path>        create this file when finished (the experiment script waits for it)
@@ -56,6 +57,7 @@ public class BusSimulator {
         String source = getArg(extraArgs, "--source", "live");
         double scale = Double.parseDouble(getArg(extraArgs, "--scale", "0.5"));
         long startAt = Long.parseLong(getArg(extraArgs, "--startAt", "0"));
+        int waitForBuses = Integer.parseInt(getArg(extraArgs, "--waitForBuses", "0"));
         int warmup = Integer.parseInt(getArg(extraArgs, "--warmup", "10"));
         String resultsFolder = getArg(extraArgs, "--results", "results");
         String doneFile = getArg(extraArgs, "--doneFile", null);
@@ -99,7 +101,7 @@ public class BusSimulator {
                     BusSystem.BusObserverPrx.uncheckedCast(observerPrx), heartbeatThreads);
 
             BusUnit unit = new BusUnit(busId, camera, proxy, receiver, log,
-                    interval, count, mix, startAt, resultsFolder);
+                    interval, count, mix, startAt, waitForBuses, resultsFolder);
             units.add(unit);
             Thread thread = new Thread(unit, "bus-" + busId);
             threads.add(thread);

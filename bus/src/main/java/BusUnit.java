@@ -26,6 +26,7 @@ public class BusUnit implements Runnable {
     private int count;
     private int[] mix;
     private long startAt;
+    private int waitForBuses;
     private String resultsFolder;
 
     // set to false by Ctrl+C (volatile so the bus thread sees the change right away)
@@ -36,7 +37,7 @@ public class BusUnit implements Runnable {
     private Random random;
 
     public BusUnit(int busId, BusCamera camera, BusCameraProxy proxy, BusAlertReceiver receiver,
-            BusResultsLog log, long interval, int count, int[] mix, long startAt, String resultsFolder) {
+            BusResultsLog log, long interval, int count, int[] mix, long startAt, int waitForBuses, String resultsFolder) {
         this.busId = busId;
         this.camera = camera;
         this.proxy = proxy;
@@ -46,6 +47,7 @@ public class BusUnit implements Runnable {
         this.count = count;
         this.mix = mix;
         this.startAt = startAt;
+        this.waitForBuses = waitForBuses;
         this.resultsFolder = resultsFolder;
         this.random = new Random(busId * 7919L);
     }
@@ -60,8 +62,16 @@ public class BusUnit implements Runnable {
             // register with the broker and look up the OCC server
             proxy.connect();
 
-            // if the experiment script gave us a start time, wait for it so every bus starts together
-            waitUntil(startAt);
+            // Wait so every bus starts sending together.
+            // --waitForBuses N: wait until the broker says N buses have registered (what the experiment script uses).
+            //   This doesn't depend on the clock, which matters because the lab computers' clocks are
+            //   minutes apart from each other, so a shared clock time made buses start at different moments.
+            // --startAt <epochMs>: wait until that clock time (only fair if all the clocks agree).
+            if (waitForBuses > 0) {
+                waitForFleet();
+            } else {
+                waitUntil(startAt);
+            }
 
             long nextSend = System.nanoTime();
             long seq = 0;
@@ -135,6 +145,22 @@ public class BusUnit implements Runnable {
             }
         }
         return TAGS[0];
+    }
+
+    // Checks with the broker every 200 ms until waitForBuses buses have registered (gives up after 3 minutes)
+    private void waitForFleet() throws InterruptedException {
+        System.out.println("[Bus " + busId + "] Waiting for all " + waitForBuses + " buses to register with the broker");
+        long giveUpAt = System.currentTimeMillis() + 180_000;
+        while (running && System.currentTimeMillis() < giveUpAt) {
+            if (proxy.activeBusCount() >= waitForBuses) {
+                return;
+            }
+            Thread.sleep(200);
+        }
+        if (running) {
+            System.out.println("[Bus " + busId + "] Only " + proxy.activeBusCount() + " of " + waitForBuses
+                    + " buses registered after 3 minutes, starting anyway");
+        }
     }
 
     private void waitUntil(long epochMs) throws InterruptedException {
